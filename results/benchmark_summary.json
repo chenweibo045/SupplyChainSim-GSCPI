@@ -1,0 +1,44 @@
+{
+  "protocol": {
+    "train": "1998-01 ~ 2019-12",
+    "h": 1,
+    "test": "2020-01 ~ 2026-10",
+    "z_sigma": "train-only",
+    "gains_fit": "train-only bounded grid (nonneg, std-scaled)"
+  },
+  "ours_mas_da_gains": {
+    "gain_freight": 0.0,
+    "gain_pmi": 8.9562
+  },
+  "ours_event": {
+    "gains": [
+      0.2,
+      0.0
+    ],
+    "train_events": [
+      "2011-03",
+      "2011-10",
+      "2018-07"
+    ],
+    "test_events": [
+      "2020-03",
+      "2021-03",
+      "2021-10",
+      "2022-02",
+      "2022-04",
+      "2023-12",
+      "2024-03",
+      "2025-04",
+      "2026-04"
+    ]
+  },
+  "dm": {
+    "vs_naive": -0.969,
+    "vs_ridge": -2.181
+  },
+  "coverage_notes": [
+    "PMI 分项用 OECD BTS 代理：USA/EA20/DEU/KOR + GBR(至2021-03)；CHN/JPN/TWN 无公开序列",
+    "WCI 2016-03 起（Harpex 付费替代）；BCTI/BDTI 2006-09 起；BDI 1988 起",
+    "空运 BAI 缺失"
+  ]
+}
