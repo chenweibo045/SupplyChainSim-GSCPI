@@ -87,6 +87,28 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px}
         <div><label>运价增益 gain_F</label><input type="number" id="gainF" step="0.05" value="0.30"></div>
         <div><label>PMI 增益 gain_P</label><input type="number" id="gainP" step="0.05" value="0.30"></div>
       </div>
+      <div style="border-top:1px dashed #cbd5e1;margin-top:14px;padding-top:6px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:#1e293b;font-weight:600;margin-top:6px">
+          <input type="checkbox" id="llmEnabled" style="width:auto" onchange="llmPanel.style.opacity=this.checked?1:0.55">
+          🤖 开启 LLM 黑板消息（默认关闭）
+        </label>
+        <div id="llmPanel" style="opacity:0.55">
+          <div class="note" style="margin-top:6px;font-size:11px;padding:8px 10px">关闭 = 纯数学黑板（结果完全可复现）；开启 = LLM 模拟三方喊话与预期传导，数值结算仍走公式。Key 只发给本机 127.0.0.1 服务，不落盘保存。</div>
+          <label>API 服务商快速填充</label>
+          <select onchange="if(this.value){llmBase.value=this.value;llmModel.value=this.dataset.m}">
+            <option value="">— 选择服务商自动填接口地址 —</option>
+            <option value="https://api.moonshot.cn/v1" data-m="moonshot-v1-8k">Moonshot Kimi（默认）</option>
+            <option value="https://api.deepseek.com/v1" data-m="deepseek-chat">DeepSeek</option>
+            <option value="https://api.openai.com/v1" data-m="gpt-4o-mini">OpenAI</option>
+          </select>
+          <label>接口地址 base_url</label>
+          <input type="text" id="llmBase" value="https://api.moonshot.cn/v1" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+          <label>模型 model</label>
+          <input type="text" id="llmModel" value="moonshot-v1-8k" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+          <label>API Key</label>
+          <input type="password" id="llmKey" placeholder="sk-...（开启时必填）" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+        </div>
+      </div>
       <button class="btn" onclick="runSim()">运行多智能体仿真与归因</button>
       <div class="note" style="margin-top:14px">智能体在每月内进行多轮阈值—滞回决策，经消息黑板互相传导（绕航 → 恐慌 → 港口拥堵），再通过官方载荷结算为 ΔGSCPI。</div>
     </div>
@@ -98,6 +120,11 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px}
         <h3>反事实归因：边际贡献最大的智能体（禁用该智能体后 ΔGSCPI 的减少量）</h3>
         <div id="attrChart"></div>
         <div id="attrTable"></div>
+      </div>
+      <div class="card" id="llmCard" style="display:none;border-left:4px solid #0f766e">
+        <h2>🤖 LLM 黑板消息广播记录</h2>
+        <div id="llmMsgTable"></div>
+        <div class="note" style="margin-top:8px">约束规则：LLM 提议的动作必须通过代码库 `feasible()` 校验（不允许跨类乱做动作），强度限制在 1~3 档；对恐慌信念的单次额外推动不超过 0.06，最终的指标水平与 ΔGSCPI 仍由动力学与结算方程计算。</div>
       </div>
       <div class="card">
         <h2>指标响应与行为明细</h2>
@@ -210,17 +237,33 @@ function svgBars(items,labelKey,valKey,color='#1d4ed8'){
 }
 
 async function runSim(){
+  const llmOn=document.getElementById('llmEnabled').checked;
+  const key=document.getElementById('llmKey').value.trim();
+  if(llmOn && !key){alert('已勾选开启 LLM 黑板：请在左侧填入 API Key；或取消勾选使用纯数学黑板。');return}
+  const btn=document.querySelector('.btn');
+  btn.innerText=llmOn?'LLM 黑板生成与仿真中（需几秒）…':'运行中…';btn.disabled=true;
   const payload={
     preset:document.getElementById('preset').value,
     shock:{region:document.getElementById('region').value,channel:document.getElementById('channel').value,
       severity:parseFloat(document.getElementById('severity').value),capacity_delta:parseFloat(document.getElementById('capDelta').value)},
     months:parseInt(document.getElementById('months').value),
     rounds:parseInt(document.getElementById('rounds').value),
-    gains:[parseFloat(document.getElementById('gainF').value),parseFloat(document.getElementById('gainP').value)]
+    gains:[parseFloat(document.getElementById('gainF').value),parseFloat(document.getElementById('gainP').value)],
+    llm:{enabled:llmOn,api_key:key,base_url:document.getElementById('llmBase').value,model:document.getElementById('llmModel').value}
   };
   const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json();
+  btn.innerText='运行多智能体仿真与归因';btn.disabled=false;
   if(d.error){document.getElementById('simStatus').innerHTML='运行出错：'+d.error;return}
+  const ls=d.llm_status||{enabled:false,used:false,message:''};
+  const llmNote=ls.enabled?`<div class="note" style="margin-top:8px;border-left-color:${ls.used?'#0f766e':'#d97706'}">${ls.message}</div>`:'';
+  document.getElementById('llmCard').style.display=(ls.enabled&&d.llm_messages&&d.llm_messages.length)?'block':'none';
+  if(d.llm_messages&&d.llm_messages.length){
+    document.getElementById('llmMsgTable').innerHTML='<table><tr><th>月份</th><th>发言主体类型</th><th>黑板喊话内容</th><th>映射动作</th><th>强度</th></tr>'+
+      d.llm_messages.map(m=>`<tr><td>第 ${m.month} 月</td><td>${m.sender_type}</td><td style="text-align:left">“${m.message}”</td><td>${m.action}</td><td>${m.intensity}</td></tr>`).join('')+'</table>';
+  }
+  document.querySelectorAll('.llmNote').forEach(el=>el.remove());
+  if(llmNote)document.getElementById('simStatus').insertAdjacentHTML('afterend',llmNote.replace('class="note"','class="note llmNote"'));
   document.getElementById('simStatus').innerHTML=`<b>运行完成</b>：累计模型冲击 ΔGSCPI = <b>${d.total_delta.toFixed(3)}</b>，交互残差 = ${d.interaction_residual}（动作非线性耦合所致，属正常现象）。`+
     (d.actual_ref?` 对照 2023-12 真实月度变化 [${d.actual_ref.join(', ')}]：模型方向与量级为情景压力测试口径，并非同期真值拟合。`:'');
   const labels=d.path.map((_,i)=>`M${i+1}`);

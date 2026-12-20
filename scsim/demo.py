@@ -49,8 +49,9 @@ def pipeline_check(seed: int = 7) -> dict:
 # 2) 单情景仿真
 # --------------------------------------------------------------------------- #
 def run_scenario(shock: Shock, months: int = 3, rounds: int = 2,
-                 gains: tuple[float, float] = (0.30, 0.30)):
+                 gains: tuple[float, float] = (0.30, 0.30), llm_hook=None):
     sim = Simulation()
+    sim.llm_hook = llm_hook
     prev = settle.baseline_indicators()
     path, contribs, intents, snaps = [], [], [], []
     for _ in range(months):
@@ -68,17 +69,19 @@ def run_scenario(shock: Shock, months: int = 3, rounds: int = 2,
             "levels": settle.indicators_from_state(sim), "snapshots": snaps}
 
 
-def attribution_by_agent(shock: Shock, months: int = 3, gains=(0.30, 0.30)) -> pd.DataFrame:
+def attribution_by_agent(shock: Shock, months: int = 3, gains=(0.30, 0.30),
+                         llm_hook=None) -> pd.DataFrame:
     """反事实归因：逐个禁用智能体，看 ΔGSCPI 变化多少（边际贡献）。
 
     为什么用反事实而不是解析式：动作之间有交互（绕航 → 制造商恐慌 → 港口拥堵），
     线性归因会漏掉交互项。这里报告边际贡献 + 交互残差，口径透明。
     """
-    base = run_scenario(shock, months, gains=gains)
+    base = run_scenario(shock, months, gains=gains, llm_hook=llm_hook)
     total = float(sum(base["path"]))
     rows = []
     for a in build_all():
         sim = Simulation()
+        sim.llm_hook = llm_hook
         sim.disabled = {a.agent_id}
         prev = settle.baseline_indicators()
         tot = 0.0

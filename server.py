@@ -70,8 +70,41 @@ def run_simulation(payload: dict) -> dict:
     gains = tuple(float(x) for x in payload.get("gains", p["gains"]))
     gains = (max(0.0, min(1.0, gains[0])), max(0.0, min(1.0, gains[1])))
 
-    out = demo.run_scenario(shock, months=months, rounds=rounds, gains=gains)
-    attr, total, residual = demo.attribution_by_agent(shock, months=months, gains=gains)
+    llm_cfg = payload.get("llm") or {}
+    llm_enabled = bool(llm_cfg.get("enabled", False))
+    llm_status = {"enabled": llm_enabled, "used": False, "message": "未开启 LLM 黑板，当前为纯数学规则黑板。"}
+    llm_messages = []
+    llm_hook = None
+
+    if llm_enabled and llm_cfg.get("api_key"):
+        from scsim.llm_blackboard import LLMConfig, make_llm_blackboard_hook
+        cfg = LLMConfig(
+            enabled=True,
+            api_key=str(llm_cfg.get("api_key", "")).strip(),
+            base_url=str(llm_cfg.get("base_url") or "https://api.moonshot.cn/v1").strip(),
+            model=str(llm_cfg.get("model") or "moonshot-v1-8k").strip(),
+            timeout=float(llm_cfg.get("timeout", 30.0)),
+        )
+        llm_hook = make_llm_blackboard_hook(cfg)
+
+    try:
+        out = demo.run_scenario(shock, months=months, rounds=rounds, gains=gains, llm_hook=llm_hook)
+        attr, total, residual = demo.attribution_by_agent(shock, months=months, gains=gains, llm_hook=llm_hook)
+        if llm_hook is not None:
+            llm_messages = llm_hook.unique_messages
+            llm_status = {
+                "enabled": True, "used": True,
+                "message": f"LLM 黑板已生效：{cfg.model} 生成了 {len(llm_messages)} 条黑板广播。"
+                           f"实际 API 调用 {months} 次（反事实归因重跑共享同一批缓存消息，不额外消耗额度）。",
+            }
+    except Exception as e:  # noqa: BLE001  LLM 网络/鉴权/解析失败自动回退纯数学模式
+        out = demo.run_scenario(shock, months=months, rounds=rounds, gains=gains, llm_hook=None)
+        attr, total, residual = demo.attribution_by_agent(shock, months=months, gains=gains, llm_hook=None)
+        reason = str(e)[:200]
+        llm_status = {
+            "enabled": True, "used": False,
+            "message": f"LLM 调用未成功，已自动回退到纯数学黑板（结果仍可正常查看）：{reason}",
+        }
 
     # 首月 27 个指标变化量最大的 10 个（单月独立重算）
     from scsim import settle
@@ -119,6 +152,8 @@ def run_simulation(payload: dict) -> dict:
                                 key=lambda x: -x["count"]),
         "sample_actions": sample_actions,
         "actual_ref": actual_ref,
+        "llm_status": llm_status,
+        "llm_messages": llm_messages,
     }
 
 
@@ -137,6 +172,7 @@ def load_summary() -> dict:
             "naive": None if pd.isna(r["naive"]) else round(float(r["naive"]), 3),
             "ours": None if pd.isna(r["ours_mas_da"]) else round(float(r["ours_mas_da"]), 3),
         })
+    # 官方历史全序列（画图背景用）
     g_all = pd.read_csv(ROOT / "data" / "gscpi_official.csv")
     cols = list(g_all.columns)
     hist = [{"date": str(r[cols[0]])[:7], "gscpi": round(float(r[cols[1]]), 3)}
