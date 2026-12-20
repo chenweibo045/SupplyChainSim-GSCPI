@@ -142,6 +142,13 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px}
 <div id="page2" style="display:none">
   <div class="card">
     <h2>真实官方 GSCPI 测试期预测对比（2020-01 ~ 2026-10，n=82，训练期 ≤2019-12）</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:center">
+      <span style="font-size:13px;color:#475569">📥 直接下载真实数据集 CSV：</span>
+      <a href="/download/gscpi_official.csv" download style="padding:6px 12px;background:#eef2ff;color:#1d4ed8;border-radius:6px;text-decoration:none;font-size:13px">官方 GSCPI 全历史</a>
+      <a href="/download/panel_monthly.csv" download style="padding:6px 12px;background:#eef2ff;color:#1d4ed8;border-radius:6px;text-decoration:none;font-size:13px">月度子指标代理面板（训练/测试输入）</a>
+      <a href="/download/test_predictions.csv" download style="padding:6px 12px;background:#eef2ff;color:#1d4ed8;border-radius:6px;text-decoration:none;font-size:13px">各模型逐月预测明细</a>
+      <a href="/download/benchmark_test.csv" download style="padding:6px 12px;background:#eef2ff;color:#1d4ed8;border-radius:6px;text-decoration:none;font-size:13px">基准指标汇总表</a>
+    </div>
     <div id="bmKpis" class="kpis"></div>
     <div class="note" id="gapBanner" style="margin-bottom:12px;border-left-color:#dc2626"></div>
     <div id="tsChart"></div>
@@ -209,6 +216,7 @@ function applyPreset(){
 function fmt(x){return (x>=0?'+':'')+Number(x).toFixed(4)}
 
 function svgLine(labels, series, w=780, h=260){
+  // series: [{name,color,dash,data}]
   const padL=48,padR=16,padT=24,padB=34, W=w, H=h;
   let vals=[]; series.forEach(s=>s.data.forEach(v=>{if(v!=null)vals.push(v)}));
   let mn=Math.min(...vals), mx=Math.max(...vals); if(mn===mx){mx+=1;mn-=1}
@@ -344,7 +352,10 @@ async function init(){
   ],w=1100,h=340);
   document.getElementById('bmNotes').innerHTML='<b>诚实结论</b>：Ours 点预测 RMSE 第一、大幅变动方向准确率 0.561，但相对 naive 的改进在统计上不显著（DM=-0.97），相对 ridge 显著（DM=-2.18）。因此本项目价值主张应聚焦<b>精确可加归因、未发布子指标重构与情景压力测试</b>，而非声称全面击败随机游走。<br><b>数据覆盖说明</b>：'+SUMMARY.benchmark_meta.coverage_notes.join('；')+'。';
 }
-init().catch(e=>{document.getElementById('simStatus').innerHTML='加载失败：'+e});
+init().catch(e=>{
+  document.getElementById('simStatus').innerHTML='加载失败：'+e;
+  document.getElementById('gapBanner').innerHTML='<b style="color:#dc2626">数据加载失败：</b>'+e+'（请确认通过 http://localhost:7100 访问且 server.py 已重启）';
+});
 </script>
 </body>
 </html>

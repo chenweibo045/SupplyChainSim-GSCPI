@@ -128,6 +128,7 @@ def run_simulation(payload: dict) -> dict:
                     "action": a["action"], "intensity": a.get("intensity"),
                 })
 
+
     cum = []
     acc = 0.0
     for v in out["path"]:
@@ -155,6 +156,35 @@ def run_simulation(payload: dict) -> dict:
         "llm_status": llm_status,
         "llm_messages": llm_messages,
     }
+
+
+def _json_safe(obj):
+    """把 NaN / ±Inf 递归转成 None（浏览器 JSON.parse 不支持 NaN 字面量）。"""
+    import math
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if hasattr(obj, "item") and not isinstance(obj, (str, bytes)):
+        try:
+            return _json_safe(obj.item())
+        except Exception:  # noqa: BLE001
+            pass
+    return obj
+
+
+def _dumps(obj) -> bytes:
+    return json.dumps(_json_safe(obj), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+DOWNLOAD_FILES = {
+    "gscpi_official.csv": ROOT / "data" / "gscpi_official.csv",
+    "panel_monthly.csv": ROOT / "data" / "panel_monthly.csv",
+    "test_predictions.csv": RES / "test_predictions.csv",
+    "benchmark_test.csv": RES / "benchmark_test.csv",
+}
 
 
 def load_summary() -> dict:
@@ -191,11 +221,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def _send(self, code: int, body: bytes, ctype: str):
+    def _send(self, code: int, body: bytes, ctype: str, extra_headers: dict | None = None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -206,12 +238,16 @@ class Handler(BaseHTTPRequestHandler):
                 body = (ROOT / "dashboard.html").read_bytes()
                 self._send(200, body, "text/html; charset=utf-8")
             elif path == "/api/summary":
-                body = json.dumps(load_summary(), ensure_ascii=False).encode("utf-8")
-                self._send(200, body, "application/json; charset=utf-8")
+                self._send(200, _dumps(load_summary()), "application/json; charset=utf-8")
+            elif path.startswith("/download/") and path.split("/")[-1] in DOWNLOAD_FILES:
+                name = path.split("/")[-1]
+                fp = DOWNLOAD_FILES[name]
+                self._send(200, fp.read_bytes(), "text/csv; charset=utf-8",
+                           {"Content-Disposition": f'attachment; filename="{name}"'})
             else:
                 self._send(404, b'{"error":"not found"}', "application/json")
         except Exception as e:  # noqa: BLE001
-            self._send(500, json.dumps({"error": str(e)}, ensure_ascii=False).encode(), "application/json")
+            self._send(500, _dumps({"error": str(e)}), "application/json")
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -222,10 +258,9 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
             res = run_simulation(payload)
-            self._send(200, json.dumps(res, ensure_ascii=False).encode("utf-8"),
-                       "application/json; charset=utf-8")
+            self._send(200, _dumps(res), "application/json; charset=utf-8")
         except Exception as e:  # noqa: BLE001
-            self._send(500, json.dumps({"error": str(e)}, ensure_ascii=False).encode(), "application/json")
+            self._send(500, _dumps({"error": str(e)}), "application/json")
 
 
 def main():
