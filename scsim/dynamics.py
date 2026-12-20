@@ -152,14 +152,17 @@ class Simulation:
         queue_avg = float(np.mean([p.queue_days for p in self.ports]))
 
         # 衰退：冲击严重度按 horizon 指数衰减
-        s = shock.severity * math.exp(-self.month / max(1.0, shock.horizon_months / 2.0))
+        decay = math.exp(-self.month / max(1.0, shock.horizon_months / 2.0))
+        s = shock.severity * decay
+        # 运力收缩幅度（capacity_delta < 0 表示收缩）：独立于严重度，直接拉长感知交货延迟并抬升到港排队压力
+        cap_shock = max(0.0, -shock.capacity_delta) * decay
 
         for m in self.mfrs:
             exposure = sum(m.route_exposure.get(r, 0.0) for r in routes)
             if shock.channel == "input_supply":
                 exposure = max(exposure, m.input_dependence * 0.8)
             d = (BASELINE_DELAY
-                 + exposure * s * 14.0
+                 + exposure * (s * 14.0 + cap_shock * 10.0)
                  + 0.55 * transit_extra
                  + 0.8 * max(0.0, queue_avg - BASELINE_QUEUE))
             m.perceived_delay = d
@@ -172,8 +175,8 @@ class Simulation:
             c.risk = max(c.risk * 0.75, base_risk)
 
         for p in self.ports:
-            # 到港需求：受冲击区域收缩 → 改港/排队
-            p._inflow = 1.0 + 0.35 * s
+            # 到港需求：受冲击区域收缩 → 改港/排队；运力收缩同样放大港口压力
+            p._inflow = 1.0 + 0.35 * s + 0.25 * cap_shock
 
     # -- 二~三、信念更新 + 决策 -------------------------------------------- #
     def _deliberate(self, rounds: int):
