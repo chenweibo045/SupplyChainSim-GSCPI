@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SupplyChainSim-GSCPI · 本地交互平台</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--ink:#1e293b;--muted:#64748b;--brand:#1d4ed8;--accent:#0f766e;--line:#e2e8f0;--red:#dc2626}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,#0f2557,#1d4ed8);color:#fff;padding:22px 32px}
+header h1{margin:0;font-size:22px;letter-spacing:.5px}
+header p{margin:6px 0 0;opacity:.86;font-size:13px}
+nav{background:#fff;border-bottom:1px solid var(--line);padding:0 32px;display:flex;gap:8px}
+nav button{border:0;background:none;padding:14px 18px;font-size:15px;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent}
+nav button.active{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+main{max-width:1220px;margin:24px auto;padding:0 20px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:18px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+select,input[type=number]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+input[type=range]{width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:15px;cursor:pointer;width:100%;margin-top:16px}
+.btn:hover{background:#1e40af}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-size:24px;font-weight:700;margin-top:4px}
+.kpi .l{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{background:#f8fafc;color:#475569;font-weight:600}
+.note{font-size:12px;color:var(--muted);line-height:1.7;background:#f8fafc;border-left:3px solid var(--brand);padding:10px 14px;border-radius:4px}
+h2{margin:0 0 12px;font-size:18px}
+h3{font-size:15px;margin:16px 0 8px}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#dcfce7;color:#166534}
+.tag.warn{background:#fef3c7;color:#92400e}
+code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>SupplyChainSim-GSCPI · 多智能体博弈与数据同化实验平台</h1>
+  <p>官方 27 指标 PCA 聚合管道 ｜ 13 个异质智能体（7 制造 + 3 航运 + 3 港口） ｜ 真实数据基准与反事实归因</p>
+</header>
+<nav>
+  <button id="tab1" class="active" onclick="switchTab(1)">① 多智能体情景仿真（实时可交互）</button>
+  <button id="tab2" onclick="switchTab(2)">② 真实数据基准：Baselines vs Ours</button>
+</nav>
+<main>
+<div id="page1">
+  <div class="grid">
+    <div class="card">
+      <h2>冲击场景设定</h2>
+      <label>预设情景</label>
+      <select id="preset" onchange="applyPreset()">
+        <option value="red_sea">红海危机 / 绕航好望角（2023-12）</option>
+        <option value="suez_block">苏伊士运河堵船（2021-03）</option>
+        <option value="covid">新冠疫情港口冲击（2020-03）</option>
+        <option value="panama">巴拿马运河干旱限航</option>
+        <option value="uswc">美西港口拥堵与劳资风险</option>
+      </select>
+      <label>冲击区域</label>
+      <select id="region">
+        <option>Suez/Red Sea</option><option>Panama</option><option>USWC</option><option>EastAsia</option><option>Europe</option>
+      </select>
+      <label>传导渠道</label>
+      <select id="channel">
+        <option value="canal_transit">canal_transit（运河通行）</option>
+        <option value="port_capacity">port_capacity（港口吞吐）</option>
+        <option value="input_supply">input_supply（中间品供应）</option>
+        <option value="demand">demand（需求冲击）</option>
+        <option value="air_freight">air_freight（空运运力）</option>
+      </select>
+      <label>冲击严重度 severity：<b id="sevVal">0.70</b></label>
+      <input type="range" id="severity" min="0" max="1" step="0.05" value="0.7" oninput="sevVal.innerText=this.value">
+      <label>受影响环节运力变化 capacity_delta：<b id="capVal">-0.30</b></label>
+      <input type="range" id="capDelta" min="-0.8" max="0" step="0.05" value="-0.3" oninput="capVal.innerText=this.value">
+      <div class="row2">
+        <div><label>推演月数</label><input type="number" id="months" min="1" max="6" value="3"></div>
+        <div><label>博弈轮数/月</label><input type="number" id="rounds" min="1" max="5" value="2"></div>
+      </div>
+      <div class="row2">
+        <div><label>运价增益 gain_F</label><input type="number" id="gainF" step="0.05" value="0.30"></div>
+        <div><label>PMI 增益 gain_P</label><input type="number" id="gainP" step="0.05" value="0.30"></div>
+      </div>
+      <button class="btn" onclick="runSim()">运行多智能体仿真与归因</button>
+      <div class="note" style="margin-top:14px">智能体在每月内进行多轮阈值—滞回决策，经消息黑板互相传导（绕航 → 恐慌 → 港口拥堵），再通过官方载荷结算为 ΔGSCPI。</div>
+    </div>
+    <div>
+      <div class="card">
+        <div id="simStatus" class="note">正在加载并运行默认红海情景……</div>
+        <div id="simKpis" class="kpis" style="margin-top:14px"></div>
+        <div id="pathChart"></div>
+        <h3>反事实归因：边际贡献最大的智能体（禁用该智能体后 ΔGSCPI 的减少量）</h3>
+        <div id="attrChart"></div>
+        <div id="attrTable"></div>
+      </div>
+      <div class="card">
+        <h2>指标响应与行为明细</h2>
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:16px">
+          <div><h3>首月变化最大的 10 个指标（z 变化）</h3><div id="indTable"></div></div>
+          <div><h3>动作频次分布</h3><div id="actTable"></div></div>
+        </div>
+        <h3>首月代表性智能体动作</h3>
+        <div id="sampleTable"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="page2" style="display:none">
+  <div class="card">
+    <h2>真实官方 GSCPI 测试期预测对比（2020-01 ~ 2026-10，n=82，训练期 ≤2019-12）</h2>
+    <div id="bmKpis" class="kpis"></div>
+    <div id="tsChart"></div>
+    <div class="note">图中蓝线为官方 GSCPI 真值，红线为 Ours（MAS+DA 数据同化），灰虚线为朴素基线 naive。所有标准化参数与模型增益均只在训练期拟合。</div>
+  </div>
+  <div class="card">
+    <h2>基线 vs Ours 完整排行榜</h2>
+    <div id="bmTable"></div>
+    <div id="bmNotes" class="note" style="margin-top:12px"></div>
+  </div>
+  <div class="card">
+    <h2>本地复现与命令行入口</h2>
+    <div class="note" style="line-height:2">
+      一键重跑全部基准：<code>python3 -m scsim.benchmark</code><br>
+      工程自测（官方 PCA 管道合成数据校验）：<code>python3 -m scsim.demo --selftest</code><br>
+      红海命令行演示：<code>python3 -m scsim.demo --scenario red_sea --months 3</code>
+    </div>
+  </div>
+</div>
+</main>
+<script>
+let SUMMARY=null;
+function switchTab(n){
+  document.getElementById('page1').style.display=n===1?'block':'none';
+  document.getElementById('page2').style.display=n===2?'block':'none';
+  document.getElementById('tab1').className=n===1?'active':'';
+  document.getElementById('tab2').className=n===2?'active':'';
+}
+const PRESET_CFG={
+  red_sea:{region:'Suez/Red Sea',channel:'canal_transit',sev:0.7,cap:-0.3,months:3},
+  suez_block:{region:'Suez/Red Sea',channel:'canal_transit',sev:0.85,cap:-0.45,months:3},
+  covid:{region:'EastAsia',channel:'port_capacity',sev:0.8,cap:-0.35,months:4},
+  panama:{region:'Panama',channel:'canal_transit',sev:0.6,cap:-0.25,months:3},
+  uswc:{region:'USWC',channel:'port_capacity',sev:0.65,cap:-0.25,months:3}
+};
+function applyPreset(){
+  const p=PRESET_CFG[document.getElementById('preset').value];
+  document.getElementById('region').value=p.region;
+  document.getElementById('channel').value=p.channel;
+  document.getElementById('severity').value=p.sev; sevVal.innerText=p.sev.toFixed(2);
+  document.getElementById('capDelta').value=p.cap; capVal.innerText=p.cap.toFixed(2);
+  document.getElementById('months').value=p.months;
+}
+function svgLine(labels, series, w=780, h=260){
+  const padL=48,padR=16,padT=24,padB=34, W=w, H=h;
+  let vals=[]; series.forEach(s=>s.data.forEach(v=>{if(v!=null)vals.push(v)}));
+  let mn=Math.min(...vals), mx=Math.max(...vals); if(mn===mx){mx+=1;mn-=1}
+  const x=i=>padL+(W-padL-padR)*(labels.length<=1?0:i/(labels.length-1));
+  const y=v=>padT+(H-padT-padB)*(1-(v-mn)/(mx-mn));
+  let out=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#fff">`;
+  for(let k=0;k<=4;k++){const val=mn+(mx-mn)*k/4, yy=y(val);
+    out+=`<line x1="${padL}" x2="${W-padR}" y1="${yy}" y2="${yy}" stroke="#e2e8f0"/><text x="${padL-6}" y="${yy+4}" font-size="10" text-anchor="end" fill="#64748b">${val.toFixed(2)}</text>`}
+  series.forEach(s=>{
+    let d='',started=false;
+    s.data.forEach((v,i)=>{if(v==null){started=false;return} d+=(started?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)+' ';started=true});
+    out+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width||2}" ${s.dash?'stroke-dasharray="5 4"':''}/>`;
+  });
+  labels.forEach((l,i)=>{if(i%Math.ceil(labels.length/8)===0||i===labels.length-1)out+=`<text x="${x(i)}" y="${H-10}" font-size="10" text-anchor="middle" fill="#64748b">${l}</text>`});
+  series.forEach((s,i)=>{const lx=padL+i*150; out+=`<line x1="${lx}" x2="${lx+20}" y1="10" y2="10" stroke="${s.color}" stroke-width="3"/><text x="${lx+25}" y="14" font-size="11" fill="#334155">${s.name}</text>`});
+  return out+'</svg>';
+}
+function svgBars(items,labelKey,valKey,color='#1d4ed8'){
+  const mx=Math.max(...items.map(d=>Math.abs(d[valKey])),0.001);
+  let html='<table>';
+  items.forEach(d=>{
+    const w=Math.max(2,Math.abs(d[valKey])/mx*100);
+    html+=`<tr><td style="width:38%">${d[labelKey]}</td><td style="width:44%;text-align:left;background:linear-gradient(90deg,${color}33 ${w}%,transparent ${w}%);color:#334155">▎</td><td style="font-weight:600">${Number(d[valKey]).toFixed(4)}</td></tr>`;
+  });
+  return html+'</table>';
+}
+
+async function runSim(){
+  const payload={
+    preset:document.getElementById('preset').value,
+    shock:{region:document.getElementById('region').value,channel:document.getElementById('channel').value,
+      severity:parseFloat(document.getElementById('severity').value),capacity_delta:parseFloat(document.getElementById('capDelta').value)},
+    months:parseInt(document.getElementById('months').value),
+    rounds:parseInt(document.getElementById('rounds').value),
+    gains:[parseFloat(document.getElementById('gainF').value),parseFloat(document.getElementById('gainP').value)]
+  };
+  const r=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json();
+  if(d.error){document.getElementById('simStatus').innerHTML='运行出错：'+d.error;return}
+  document.getElementById('simStatus').innerHTML=`<b>运行完成</b>：累计模型冲击 ΔGSCPI = <b>${d.total_delta.toFixed(3)}</b>，交互残差 = ${d.interaction_residual}（动作非线性耦合所致，属正常现象）。`+
+    (d.actual_ref?` 对照 2023-12 真实月度变化 [${d.actual_ref.join(', ')}]：模型方向与量级为情景压力测试口径，并非同期真值拟合。`:'');
+  const labels=d.path.map((_,i)=>`M${i+1}`);
+  const kpis=d.path.map((v,i)=>`<div class="kpi"><div class="l">第 ${i+1} 月 ΔGSCPI</div><div class="v">${v.toFixed(3)}</div></div>`).join('')+
+    `<div class="kpi"><div class="l">累计冲击</div><div class="v" style="color:#1d4ed8">${d.total_delta.toFixed(3)}</div></div>`;
+  document.getElementById('simKpis').innerHTML=kpis;
+  const sers=[{name:'单月 ΔGSCPI',color:'#1d4ed8',data:d.path}];
+  if(d.actual_ref) sers.push({name:'历史同期实际 ΔGSCPI',color:'#94a3b8',dash:true,data:d.actual_ref.slice(0,d.path.length)});
+  document.getElementById('pathChart').innerHTML=svgLine(labels,sers);
+  document.getElementById('attrChart').innerHTML=svgBars(d.attribution,'agent','marginal');
+  document.getElementById('attrTable').innerHTML='<table><tr><th>智能体</th><th>类型</th><th>边际贡献</th><th>份额</th></tr>'+
+    d.attribution.map(a=>`<tr><td>${a.agent}</td><td>${a.type}</td><td>${a.marginal}</td><td>${(a.share*100).toFixed(1)}%</td></tr>`).join('')+'</table>';
+  document.getElementById('indTable').innerHTML='<table><tr><th>指标</th><th>Δz</th></tr>'+d.top_indicators.map(t=>`<tr><td>${t.indicator}</td><td>${t.delta_z}</td></tr>`).join('')+'</table>';
+  document.getElementById('actTable').innerHTML='<table><tr><th>动作</th><th>次数</th></tr>'+d.action_counts.map(t=>`<tr><td>${t.action}</td><td>${t.count}</td></tr>`).join('')+'</table>';
+  document.getElementById('sampleTable').innerHTML='<table><tr><th>智能体</th><th>动作</th><th>强度档</th></tr>'+d.sample_actions.map(t=>`<tr><td>${t.agent}</td><td>${t.action}</td><td>${t.intensity}</td></tr>`).join('')+'</table>';
+}
+
+async function init(){
+  SUMMARY=await (await fetch('/api/summary')).json();
+  runSim();
+  const rows=SUMMARY.benchmark_rows;
+  document.getElementById('bmTable').innerHTML='<table><tr><th>模型</th><th>n</th><th>RMSE</th><th>MAE</th><th>MASE</th><th>方向准确率(全部)</th><th>大幅变动方向准确率</th></tr>'+
+    rows.map(r=>`<tr style="${r.model==='ours_mas_da'?'background:#eff6ff;font-weight:600':''}"><td>${r.model}</td><td>${r.n}</td><td>${Number(r.rmse).toFixed(4)}</td><td>${Number(r.mae).toFixed(4)}</td><td>${r.mase?Number(r.mase).toFixed(4):'—'}</td><td>${r.dir_all!=null?Number(r.dir_all).toFixed(3):'—'}</td><td>${r.dir_big!=null?Number(r.dir_big).toFixed(3):'—'}</td></tr>`).join('')+'</table>';
+  const ours=rows.find(r=>r.model==='ours_mas_da'), naive=rows.find(r=>r.model==='naive');
+  const dm=SUMMARY.benchmark_meta.dm;
+  document.getElementById('bmKpis').innerHTML=
+    `<div class="kpi"><div class="l">Ours RMSE（排名第 1）</div><div class="v" style="color:#1d4ed8">${ours.rmse.toFixed(4)}</div></div>`+
+    `<div class="kpi"><div class="l">Naive RMSE</div><div class="v">${naive.rmse.toFixed(4)}</div></div>`+
+    `<div class="kpi"><div class="l">DM vs Naive</div><div class="v">${dm.vs_naive}</div><div class="l"><span class="tag warn">不显著</span></div></div>`+
+    `<div class="kpi"><div class="l">DM vs Ridge</div><div class="v">${dm.vs_ridge}</div><div class="l"><span class="tag">5% 显著</span></div></div>`;
+  const ts=SUMMARY.test_series;
+  document.getElementById('tsChart').innerHTML=svgLine(ts.map(x=>x.date),[
+    {name:'官方 GSCPI 真值',color:'#2563eb',data:ts.map(x=>x.gscpi)},
+    {name:'Ours (MAS+DA)',color:'#dc2626',data:ts.map(x=>x.ours)},
+    {name:'Naive',color:'#94a3b8',dash:true,data:ts.map(x=>x.naive)}
+  ],w=1100,h=340);
+  document.getElementById('bmNotes').innerHTML='<b>诚实结论</b>：Ours 点预测 RMSE 第一、大幅变动方向准确率 0.561，但相对 naive 的改进在统计上不显著（DM=-0.97），相对 ridge 显著（DM=-2.18）。因此本项目价值主张应聚焦<b>精确可加归因、未发布子指标重构与情景压力测试</b>，而非声称全面击败随机游走。<br><b>数据覆盖说明</b>：'+SUMMARY.benchmark_meta.coverage_notes.join('；')+'。';
+}
+init().catch(e=>{document.getElementById('simStatus').innerHTML='加载失败：'+e});
+</script>
+</body>
+</html>

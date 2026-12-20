@@ -1,0 +1,8 @@
+{
+  "name": "supplychainsim-gscpi-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "python3 server.py"
+  }
+}

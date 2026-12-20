@@ -91,3 +91,18 @@ gain_freight = 0.000，gain_pmi = 8.956（标准化网格增益见 `results/benc
 
 > 这些结果不否定系统价值，但否定了"以点预测精度超越基线"的主张。
 > 建议把项目定位为**结构化重构 + 情景归因 + 实时监测**。
+
+## 本地交互看板（零 Web 依赖）
+
+无需安装 Streamlit / Flask，仅依赖 Python 标准库 + 项目已有依赖：
+
+```bash
+python3 server.py          # 默认 http://localhost:7100
+# 或指定端口
+python3 server.py --port 8080
+# 若本地有 Node/npm，也可 npm run dev（等价于 python3 server.py）
+```
+
+浏览器打开 `http://localhost:7100` 包含两个页面：
+1. **多智能体情景仿真**：红海、苏伊士堵船、疫情、巴拿马干旱、美西拥堵预设或自定义冲击参数，实时运行 13 智能体博弈并输出逐月 ΔGSCPI、反事实边际归因、首月 Top 指标响应与动作分布。
+2. **真实数据基准**：展示测试期（2020-01 ~ 2026-10）官方真值与 Ours/Naive 预测曲线、完整基线 RMSE 表与 DM 检验结论。
