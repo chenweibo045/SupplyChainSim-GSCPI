@@ -137,6 +137,7 @@ class Simulation:
         self.air_stress_prev = 0.0
         self.air_idx = 100.0
         self.rate_pressure = 0.0
+        self.llm_hook = None   # 可选 LLM 黑板消息钩子：None 时保持纯数学黑板完全不变
         for m in self.mfrs:
             m._peer_pressure = 0.0
             m._rate_index = 100.0
@@ -374,9 +375,13 @@ class Simulation:
         self._perceive(shock)
         history = self._deliberate(rounds)
         final = history[-1]
+        # 可选：LLM 黑板消息（默认关闭，不影响原行为；在状态转移前作用于信念与动作）
+        llm_extra = []
+        if self.llm_hook is not None:
+            llm_extra = list(self.llm_hook(self, shock) or [])
         # 结算用最后几轮中"非 hold"的动作并集，防止最后一轮恰好回到容带
         merged: dict[str, Intent] = {}
-        for intent in [a for rd in history for a in rd]:
+        for intent in [a for rd in history for a in rd] + llm_extra:
             if intent.action == "hold":
                 continue
             prev = merged.get((intent.agent_id, intent.action))
